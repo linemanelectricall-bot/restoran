@@ -1,0 +1,5 @@
+const firebaseConfig = {
+  apiKey: "ISI_APIKEY",
+  authDomain: "PROJECT.firebaseapp.com",
+  projectId: "PROJECT_ID",
+};
