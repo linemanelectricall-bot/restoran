@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Resto Premium</title>
+<title>Resto Premium Final</title>
 
 <!-- FONT -->
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap" rel="stylesheet">
@@ -13,15 +13,14 @@ body{
 font-family:'Poppins',sans-serif;
 margin:0;
 color:#fff;
-
-/* BACKGROUND BATIK HALUS */
 background:
 linear-gradient(rgba(10,10,10,0.9),rgba(10,10,10,0.95)),
 url('https://i.imgur.com/8Km9tLL.png');
 background-size:cover;
 }
 
-/* GLASS EFFECT */
+h1,h2{color:#d4af37;text-align:center}
+
 .glass{
 background:rgba(255,255,255,0.05);
 backdrop-filter:blur(10px);
@@ -29,29 +28,15 @@ border:1px solid rgba(212,175,55,0.3);
 border-radius:15px;
 }
 
-/* HEADER */
-h1,h2{
-text-align:center;
-color:#d4af37;
-letter-spacing:2px;
-}
-
-/* BUTTON */
 button{
 background:linear-gradient(45deg,#d4af37,#f7e7a0);
 border:none;
-padding:10px 15px;
+padding:10px;
 border-radius:8px;
 cursor:pointer;
 font-weight:bold;
-transition:0.3s;
-}
-button:hover{
-transform:scale(1.05);
-box-shadow:0 0 15px #d4af37;
 }
 
-/* GRID */
 .grid{
 display:grid;
 grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
@@ -59,22 +44,16 @@ gap:20px;
 padding:20px;
 }
 
-/* CARD */
-.card{
-padding:15px;
-text-align:center;
-}
+.card{padding:15px;text-align:center}
 
-/* CART */
 .cart{
 position:fixed;
 right:15px;
 bottom:15px;
-padding:15px;
 width:220px;
+padding:15px;
 }
 
-/* SIDEBAR */
 .sidebar{
 position:fixed;
 left:0;
@@ -83,18 +62,10 @@ bottom:0;
 width:200px;
 padding:20px;
 }
-.sidebar button{
-width:100%;
-margin-bottom:10px;
-}
+.sidebar button{width:100%;margin-bottom:10px;}
 
-/* MAIN */
-.main{
-margin-left:220px;
-padding:20px;
-}
+.main{margin-left:220px;padding:20px;}
 
-/* INPUT */
 input{
 width:100%;
 padding:10px;
@@ -103,7 +74,6 @@ border-radius:8px;
 border:none;
 }
 
-/* TOAST */
 .toast{
 position:fixed;
 bottom:20px;
@@ -116,11 +86,8 @@ border:1px solid #d4af37;
 opacity:0;
 transition:0.5s;
 }
-.toast.show{
-opacity:1;
-}
+.toast.show{opacity:1;}
 
-/* HIDE */
 .hidden{display:none}
 </style>
 </head>
@@ -198,10 +165,11 @@ opacity:1;
 
 <div id="toast" class="toast"></div>
 
-<!-- FIREBASE -->
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
-import { getDatabase, ref, push, onValue, remove } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+<!-- FIREBASE COMPAT -->
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
+
+<script>
 
 /* 🔥 ISI CONFIG KAMU */
 const firebaseConfig = {
@@ -211,8 +179,8 @@ databaseURL: "ISI",
 projectId: "ISI",
 };
 
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
 
 /* DATA */
 let menu = [
@@ -224,15 +192,15 @@ let menu = [
 let cart=[];
 
 /* NAV */
-window.openOrder=()=>{
-home.classList.add("hidden")
-order.classList.remove("hidden")
-renderMenu()
+function openOrder(){
+home.classList.add("hidden");
+order.classList.remove("hidden");
+renderMenu();
 }
 
-window.openLogin=()=>{
-home.classList.add("hidden")
-login.classList.remove("hidden")
+function openLogin(){
+home.classList.add("hidden");
+login.classList.remove("hidden");
 }
 
 /* MENU */
@@ -242,68 +210,71 @@ menuList.innerHTML = menu.map((m,i)=>`
 <h3>${m.nama}</h3>
 <p>Rp ${m.harga}</p>
 <button onclick="addCart(${i})">Tambah</button>
-</div>`).join("")
+</div>`).join("");
 }
 
-window.addCart=(i)=>{
-cart.push(menu[i])
-cartList.innerHTML = cart.map(c=>`<p>${c.nama}</p>`).join("")
+function addCart(i){
+cart.push(menu[i]);
+cartList.innerHTML = cart.map(c=>`<p>${c.nama}</p>`).join("");
 }
 
 /* CHECKOUT REALTIME */
-window.checkout=()=>{
-let total = cart.reduce((a,b)=>a+b.harga,0)
+function checkout(){
+let total = cart.reduce((a,b)=>a+b.harga,0);
 
-push(ref(db,"orders"),{
+firebase.database().ref("orders").push({
 meja:"05",
 items:cart,
 total:total,
 status:"baru",
 time:Date.now()
-})
+});
 
-cart=[]
-cartList.innerHTML=""
-showToast("Pesanan dikirim ke dapur 🔥")
+cart=[];
+cartList.innerHTML="";
+showToast("Pesanan dikirim 🔥");
 }
 
-/* ADMIN LOGIN */
-window.login=()=>{
+/* LOGIN */
+function login(){
 if(pass.value==="admin123"){
-login.classList.add("hidden")
-admin.classList.remove("hidden")
-}
+login.classList.add("hidden");
+admin.classList.remove("hidden");
+}else alert("Password salah");
 }
 
-/* REALTIME ORDERS */
-onValue(ref(db,"orders"),(snap)=>{
-let data=snap.val()
-let html=""
+/* REALTIME ADMIN */
+firebase.database().ref("orders").on("value",(snap)=>{
+let data = snap.val();
+let html="";
 
+if(data){
 for(let id in data){
-let o=data[id]
+let o = data[id];
 html+=`
 <div class="glass card">
 Meja ${o.meja} - Rp ${o.total}
 <br>Status: ${o.status}
 <button onclick="done('${id}')">DONE</button>
-</div>`
+</div>`;
+}
 }
 
-orderList.innerHTML=html
-})
+orderList.innerHTML = html;
+});
 
-window.done=(id)=>{
-remove(ref(db,"orders/"+id))
+/* DONE */
+function done(id){
+firebase.database().ref("orders/"+id).remove();
 }
 
 /* ADMIN MENU */
-window.addMenu=()=>{
+function addMenu(){
 menu.push({
 nama:namaMenu.value,
 harga:Number(hargaMenu.value)
-})
-renderMenuAdmin()
+});
+renderMenuAdmin();
 }
 
 function renderMenuAdmin(){
@@ -311,34 +282,32 @@ listMenuAdmin.innerHTML = menu.map((m,i)=>`
 <div class="glass card">
 ${m.nama} - ${m.harga}
 <button onclick="hapus(${i})">Hapus</button>
-</div>`).join("")
+</div>`).join("");
 }
 
-window.hapus=(i)=>{
-menu.splice(i,1)
-renderMenuAdmin()
+function hapus(i){
+menu.splice(i,1);
+renderMenuAdmin();
 }
 
 /* PASSWORD */
-window.changePass=()=>{
-if(oldPass.value==="admin123"){
-alert("Password diganti")
-}else alert("Salah")
+function changePass(){
+alert("Fitur demo (butuh database auth)");
 }
 
 /* NAV ADMIN */
-window.showPage=(p)=>{
+function showPage(p){
 ["pesanan","menu","password"].forEach(x=>{
-document.getElementById(x).classList.add("hidden")
-})
-document.getElementById(p).classList.remove("hidden")
+document.getElementById(x).classList.add("hidden");
+});
+document.getElementById(p).classList.remove("hidden");
 }
 
 /* TOAST */
 function showToast(msg){
-toast.innerText=msg
-toast.classList.add("show")
-setTimeout(()=>toast.classList.remove("show"),2000)
+toast.innerText=msg;
+toast.classList.add("show");
+setTimeout(()=>toast.classList.remove("show"),2000);
 }
 
 </script>
