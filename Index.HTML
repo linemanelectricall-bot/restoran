@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CASTELLO</title>
+
+<style>
+:root{
+  --blue:#1e3a8a; --blue2:#3b82f6; --bg:#f1f5f9;
+  --red:#ef4444; --yellow:#f59e0b; --green:#10b981;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:sans-serif;background:var(--bg)}
+header{background:var(--blue);color:#fff;padding:12px;text-align:center;font-weight:700}
+.container{padding:12px;max-width:1100px;margin:auto}
+.card{background:#fff;border-radius:12px;padding:10px;margin:10px 0;box-shadow:0 3px 8px rgba(0,0,0,.08)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+button{border:0;border-radius:8px;padding:10px 12px;background:var(--blue2);color:#fff;cursor:pointer}
+button.secondary{background:#64748b}
+button.red{background:var(--red)} button.yellow{background:var(--yellow)} button.green{background:var(--green)}
+.badge{display:inline-block;padding:4px 8px;border-radius:999px;color:#fff;font-size:12px}
+.b-red{background:var(--red)} .b-yellow{background:var(--yellow)} .b-green{background:var(--green)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.hidden{display:none}
+.top-right-secret{
+  position:fixed; right:0; top:0; width:120px; height:80px; /* area tekan */
+}
+.tabs{display:flex;gap:8px;margin-bottom:8px}
+.tabs button{flex:1}
+.kitchen-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:900px){
+  .grid{grid-template-columns:repeat(4,1fr)}
+  .kitchen-grid{grid-template-columns:repeat(3,1fr)}
+}
+.print-area{font-family:monospace; white-space:pre; font-size:12px}
+.qr-wrap{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+</style>
+</head>
+
+<body>
+<header>🍽️ CASTELLO</header>
+<div class="container">
+
+<!-- ===== CUSTOMER PAGE (QR ONLY) ===== -->
+<section id="customerPage" class="hidden">
+  <div class="row">
+    <h3 id="mejaInfo">Meja: -</h3>
+    <span class="badge b-red" id="custStatus">Belum bayar</span>
+  </div>
+
+  <input id="search" placeholder="🔍 Cari menu..." style="width:100%;padding:10px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:8px">
+
+  <div id="menu" class="grid"></div>
+
+  <h3>🛒 Keranjang</h3>
+  <div id="cart" class="card"></div>
+  <button onclick="kirimOrder()">Pesan</button>
+
+  <h3>Status Pesanan</h3>
+  <div id="statusList"></div>
+</section>
+
+<!-- ===== ADMIN (KASIR + DAPUR + QR) ===== -->
+<section id="adminPage" class="hidden">
+  <div class="tabs">
+    <button onclick="switchAdmin('kasir')">Kasir</button>
+    <button onclick="switchAdmin('dapur')">Dapur</button>
+    <button onclick="switchAdmin('qr')">QR Meja</button>
+    <button onclick="switchAdmin('laporan')">Laporan</button>
+  </div>
+
+  <!-- KASIR -->
+  <div id="kasirView">
+    <h3>🔴 Belum Bayar</h3>
+    <div id="waiting"></div>
+    <h3>🟡 Sudah Bayar</h3>
+    <div id="paidList"></div>
+  </div>
+
+  <!-- DAPUR -->
+  <div id="dapurView" class="hidden">
+    <h3>🍳 Dapur (Realtime)</h3>
+    <div id="kitchen" class="kitchen-grid"></div>
+  </div>
+
+  <!-- QR GENERATOR -->
+  <div id="qrView" class="hidden">
+    <h3>🔳 QR Meja (print & tempel)</h3>
+    <div id="qrList" class="qr-wrap"></div>
+  </div>
+
+  <!-- LAPORAN -->
+  <div id="laporanView" class="hidden">
+    <h3>💰 Laporan Hari Ini</h3>
+    <div class="card">
+      <div>Total: <b id="income">Rp 0</b></div>
+      <div>Cash: <b id="cashTotal">Rp 0</b></div>
+      <div>QRIS: <b id="qrisTotal">Rp 0</b></div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<!-- SECRET AREA (tahan 3 detik) -->
+<div class="top-right-secret" id="secretZone"></div>
+
+<audio id="notif" src="https://www.soundjay.com/buttons/sounds/button-3.mp3"></audio>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, onSnapshot,
+  updateDoc, doc, query, orderBy,
+  getDoc, setDoc
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+/* ====== GANTI DENGAN FIREBASE KAMU ====== */
+const firebaseConfig = {
+  apiKey: "ISI",
+  authDomain: "ISI",
+  projectId: "ISI",
+};
+/* ======================================= */
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* ====== ROUTING MODE ====== */
+const params = new URLSearchParams(window.location.search);
+const meja = params.get("meja");     // kalau ada => customer
+const isAdminLink = params.get("admin") === "1"; // link khusus admin
+
+const customerPage = document.getElementById("customerPage");
+const adminPage = document.getElementById("adminPage");
+
+if (meja && !isAdminLink) {
+  // CUSTOMER ONLY
+  customerPage.classList.remove("hidden");
+} else if (isAdminLink) {
+  // ADMIN LINK
+  adminPage.classList.remove("hidden");
+} else {
+  // default: arahkan ke admin (biar owner buka tanpa param)
+  adminPage.classList.remove("hidden");
+}
+
+/* ====== SECRET ACCESS (tahan 3 detik) ====== */
+let pressTimer = null;
+const secretZone = document.getElementById("secretZone");
+secretZone.addEventListener("mousedown", startPress);
+secretZone.addEventListener("touchstart", startPress);
+secretZone.addEventListener("mouseup", cancelPress);
+secretZone.addEventListener("mouseleave", cancelPress);
+secretZone.addEventListener("touchend", cancelPress);
+
+function startPress(){
+  pressTimer = setTimeout(()=>{
+    adminPage.classList.toggle("hidden");
+  },3000);
+}
+function cancelPress(){ clearTimeout(pressTimer); }
+
+/* ====== MENU ====== */
+const menus = [
+  { nama:"Nasi Goreng", harga:25000 },
+  { nama:"Mie Goreng", harga:20000 },
+  { nama:"Es Teh", harga:5000 },
+  { nama:"Ayam Bakar", harga:30000 },
+];
+
+let cart = [];
+const menuDiv = document.getElementById("menu");
+const cartDiv = document.getElementById("cart");
+const mejaInfo = document.getElementById("mejaInfo");
+
+if(meja) mejaInfo.innerText = "Meja: " + meja;
+
+function renderMenu(list){
+  menuDiv.innerHTML = "";
+  list.forEach((m,i)=>{
+    const el=document.createElement("div");
+    el.className="card";
+    el.innerHTML=`
+      <b>${m.nama}</b><br>
+      Rp ${m.harga}<br>
+      <button onclick="addCart(${i})">Tambah</button>
+    `;
+    menuDiv.appendChild(el);
+  });
+}
+renderMenu(menus);
+
+document.getElementById("search")?.addEventListener("input",(e)=>{
+  const q=e.target.value.toLowerCase();
+  renderMenu(menus.filter(m=>m.nama.toLowerCase().includes(q)));
+});
+
+window.addCart=(i)=>{
+  const found = cart.find(c=>c.nama===menus[i].nama);
+  if(found) found.qty++;
+  else cart.push({...menus[i],qty:1});
+  renderCart();
+}
+
+function renderCart(){
+  cartDiv.innerHTML="";
+  let total=0;
+  cart.forEach((c,idx)=>{
+    total+=c.harga*c.qty;
+    cartDiv.innerHTML+=`
+      <div class="row">
+        <div>${c.nama} x${c.qty}</div>
+        <div>
+          <button class="secondary" onclick="dec(${idx})">-</button>
+          <button onclick="inc(${idx})">+</button>
+        </div>
+      </div>
+    `;
+  });
+  cartDiv.innerHTML+=`<hr><b>Total: Rp ${total}</b>`;
+}
+window.inc=(i)=>{ cart[i].qty++; renderCart(); }
+window.dec=(i)=>{ cart[i].qty=Math.max(1,cart[i].qty-1); renderCart(); }
+
+/* ====== QUEUE COUNTER ====== */
+async function getNextQueue(){
+  const ref = doc(db,"meta","queue");
+  const snap = await getDoc(ref);
+  let num = 1;
+  if(snap.exists()) num = snap.data().last + 1;
+  await setDoc(ref,{last:num});
+  return "A"+String(num).padStart(3,"0");
+}
+
+/* ====== CREATE ORDER ====== */
+window.kirimOrder = async ()=>{
+  if(!meja) return alert("Akses via QR meja");
+  if(cart.length===0) return alert("Keranjang kosong");
+
+  const total = cart.reduce((a,b)=>a+b.harga*b.qty,0);
+  const queue = await getNextQueue();
+
+  await addDoc(collection(db,"orders"),{
+    queue, meja,
+    items:cart, total,
+    status:"waiting", // waiting -> paid -> done
+    payment:"cash",
+    createdAt:Date.now()
+  });
+
+  cart=[]; renderCart();
+};
+
+/* ====== REALTIME LISTENER ====== */
+const q = query(collection(db,"orders"), orderBy("createdAt","desc"));
+
+let lastPlayed = "";
+
+onSnapshot(q,(snap)=>{
+  const waiting = document.getElementById("waiting");
+  const kitchen = document.getElementById("kitchen");
+  const paidList = document.getElementById("paidList");
+  const statusList = document.getElementById("statusList");
+
+  waiting.innerHTML=""; kitchen.innerHTML=""; paidList.innerHTML=""; statusList.innerHTML="";
+
+  let total=0, cash=0, qris=0;
+
+  snap.forEach(d=>{
+    const data = d.data();
+    const id = d.id;
+    const items = data.items.map(i=>`${i.nama} x${i.qty}`).join("<br>");
+
+    // laporan
+    if(data.status==="done"){
+      total += data.total;
+      if(data.payment==="cash") cash+=data.total;
+      if(data.payment==="qris") qris+=data.total;
+    }
+
+    // KASIR - BELUM BAYAR
+    if(data.status==="waiting"){
+      const el=document.createElement("div");
+      el.className="card";
+      el.innerHTML=`
+        <div class="badge b-red">BELUM BAYAR</div>
+        <b>${data.queue} - Meja ${data.meja}</b><br>
+        ${items}<br>
+        Rp ${data.total}<br><br>
+        <button onclick="bayar('${id}','cash')">Cash</button>
+        <button class="secondary" onclick="bayar('${id}','qris')">QRIS</button>
+      `;
+      waiting.appendChild(el);
+    }
+
+    // KASIR - SUDAH BAYAR
+    if(data.status==="paid"){
+      const el=document.createElement("div");
+      el.className="card";
+      el.innerHTML=`
+        <div class="badge b-yellow">DIPROSES</div>
+        <b>${data.queue} - Meja ${data.meja}</b><br>
+        ${items}<br>
+        Rp ${data.total}
+      `;
+      paidList.appendChild(el);
+    }
+
+    // DAPUR
+    if(data.status==="paid"){
+      if(data.queue !== lastPlayed){
+        document.getElementById("notif").play();
+        lastPlayed = data.queue;
+      }
+      const el=document.createElement("div");
+      el.className="card";
+      el.innerHTML=`
+        <b>${data.queue} (Meja ${data.meja})</b><br>
+        ${items}<br><br>
+        <button class="green" onclick="done('${id}')">DONE</button>
+      `;
+      kitchen.appendChild(el);
+    }
+
+    if(data.status==="done"){
+      const el=document.createElement("div");
+      el.className="card";
+      el.innerHTML=`<div class="badge b-green">SELESAI</div> <b>${data.queue}</b>`;
+      kitchen.appendChild(el);
+    }
+
+    // STATUS CUSTOMER
+    if(meja && data.meja==meja){
+      const color = data.status==="waiting"?"b-red":(data.status==="paid"?"b-yellow":"b-green");
+      statusList.innerHTML = `
+        <div class="card">
+          <span class="badge ${color}">${data.status.toUpperCase()}</span><br>
+          <b>${data.queue}</b><br>
+          Rp ${data.total}<br><br>
+          <button onclick='printStruk(${JSON.stringify(data)})'>🧾 Struk</button>
+        </div>
+      `;
+    }
+  });
+
+  // update laporan
+  document.getElementById("income").innerText = "Rp " + total;
+  document.getElementById("cashTotal").innerText = "Rp " + cash;
+  document.getElementById("qrisTotal").innerText = "Rp " + qris;
+});
+
+/* ====== ACTIONS ====== */
+window.bayar = async (id,method)=>{
+  await updateDoc(doc(db,"orders",id),{status:"paid", payment:method});
+};
+
+window.done = async (id)=>{
+  await updateDoc(doc(db,"orders",id),{status:"done"});
+};
+
+/* ====== PRINT STRUK ====== */
+window.printStruk = (order)=>{
+  const w = window.open("", "", "width=320,height=600");
+  w.document.write(`
+    <div class="print-area">
+CASTELLO
+------------------------
+No: ${order.queue}
+Meja: ${order.meja}
+
+${order.items.map(i=>`${i.nama} x${i.qty}`).join("\n")}
+
+------------------------
+Total: Rp ${order.total}
+${order.payment.toUpperCase()}
+
+TERIMA KASIH
+    </div>
+  `);
+  w.print();
+};
+
+/* ====== ADMIN TABS ====== */
+function switchAdmin(v){
+  document.getElementById("kasirView").classList.add("hidden");
+  document.getElementById("dapurView").classList.add("hidden");
+  document.getElementById("qrView").classList.add("hidden");
+  document.getElementById("laporanView").classList.add("hidden");
+
+  if(v==="kasir") document.getElementById("kasirView").classList.remove("hidden");
+  if(v==="dapur") document.getElementById("dapurView").classList.remove("hidden");
+  if(v==="qr") document.getElementById("qrView").classList.remove("hidden");
+  if(v==="laporan") document.getElementById("laporanView").classList.remove("hidden");
+}
+window.switchAdmin = switchAdmin;
+
+/* ====== QR GENERATOR ====== */
+const qrList = document.getElementById("qrList");
+const base = window.location.origin + window.location.pathname;
+
+for(let i=1;i<=12;i++){
+  const m = String(i).padStart(2,"0");
+  const url = `${base}?meja=${m}`;
+  const div = document.createElement("div");
+  div.className="card";
+  div.innerHTML = `<b>Meja ${m}</b><div id="qr${i}"></div><small>${url}</small>`;
+  qrList.appendChild(div);
+  new QRCode(document.getElementById("qr"+i), url);
+}
+</script>
+</body>
+</html>
